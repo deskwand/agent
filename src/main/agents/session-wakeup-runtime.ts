@@ -19,7 +19,7 @@ export function createSessionWakeupRuntime(
   deps: SessionWakeupRuntimeDeps,
 ): SessionWakeupManager {
   const { sessionManager, sendToRenderer } = deps;
-  return new SessionWakeupManager({
+  const manager = new SessionWakeupManager({
     store: createSessionWakeupStore(deps.db),
     sessions: {
       continueSession: (sessionId, prompt) =>
@@ -51,4 +51,9 @@ export function createSessionWakeupRuntime(
       });
     },
   });
+  // 用户一发消息就取消该会话的唤醒：别在用户刚说完话之后再自己醒一次
+  sessionManager.setUserPromptListener((sessionId) =>
+    manager.onUserMessage(sessionId),
+  );
+  return manager;
 }

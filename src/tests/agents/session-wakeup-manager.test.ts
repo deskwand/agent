@@ -240,6 +240,50 @@ describe("SessionWakeupManager", () => {
     expect(prompts).toHaveLength(1);
   });
 
+  it("cancels a wakeup that has not fired when the user speaks", async () => {
+    manager.schedule("s1", T + 5 * MIN, "check the build");
+    expect(manager.getNext("s1")).not.toBeNull();
+
+    manager.onUserMessage("s1");
+    expect(manager.getNext("s1")).toBeNull();
+    expect(events.at(-1)).toEqual({
+      type: "updated",
+      sessionId: "s1",
+      next: null,
+    });
+
+    await advance(10 * MIN);
+    expect(prompts).toHaveLength(0);
+  });
+
+  it("drops a wakeup already queued behind a running turn when the user speaks", async () => {
+    manager.schedule("s1", T + MIN, "check the build");
+    running.add("s1");
+    await advance(MIN);
+    // 到点了但会话在跑：先进排队，暂不投递
+    expect(prompts).toHaveLength(0);
+
+    manager.onUserMessage("s1");
+    running.delete("s1");
+    manager.onTurnFinished("s1");
+
+    // 轮次结束不再补投
+    expect(prompts).toHaveLength(0);
+    expect(manager.getNext("s1")).toBeNull();
+  });
+
+  it("leaves a delivered wakeup turn alone when the user speaks", async () => {
+    manager.schedule("s1", T + MIN, "check the build");
+    await advance(MIN);
+    expect(prompts).toHaveLength(1);
+    const eventsBefore = events.length;
+
+    // 唤醒轮正在跑：用户此刻说话不能把这一轮打断，也不该产生多余事件
+    manager.onUserMessage("s1");
+    expect(events).toHaveLength(eventsBefore);
+    expect(prompts).toHaveLength(1);
+  });
+
   it("cleans up when the session is deleted", () => {
     manager.schedule("s1", T + 10 * MIN, "看构建结果");
     manager.onSessionDeleted("s1");

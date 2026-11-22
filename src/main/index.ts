@@ -1566,7 +1566,8 @@ app
     });
     persistentAgentManager.start();
 
-    // 普通会话的自我唤醒：没有兜底心跳，只有模型显式预约的那几次
+    // 普通会话的自我唤醒：没有兜底心跳，只有模型显式预约的那几次。
+    // 内部会占用 SessionManager 的单槽 userPromptListener：不要在其他地方再设第二次。
     sessionWakeupManager = createSessionWakeupRuntime({
       db,
       sessionManager,

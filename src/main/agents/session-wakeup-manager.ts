@@ -154,6 +154,25 @@ export class SessionWakeupManager {
   }
 
   /**
+   * 用户在这个会话里说话了：取消它所有待执行的唤醒。
+   *
+   * 「待执行」包括两种：还没到点的预约（库里），以及已到点、因为会话在跑而
+   * 攒在 `pending` 里的那次（库里已出库）。用户已经亲自出手，轮次结束时
+   * 再自己醒一次只会重复回应同一件事。
+   *
+   * 已经在跑的唤醒轮（`inFlight`）不动：那一轮已经开始产出内容，中途删预约
+   * 也不能把它收回来，只会让状态与渲染层不同步。
+   */
+  onUserMessage(sessionId: string): void {
+    const hadPending = this.pending.delete(sessionId);
+    const hadScheduled = this.store.count(sessionId) > 0;
+    if (!hadPending && !hadScheduled) return;
+    this.clearTimer(sessionId);
+    this.store.deleteBySession(sessionId);
+    this.emit(sessionId);
+  }
+
+  /**
    * 每轮开始：prompt 与本会话投递过、还没消费的那条唤醒消息对上才算唤醒轮；
    * 其余一律算用户轮并把链清零。
    */
