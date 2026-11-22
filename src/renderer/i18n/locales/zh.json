@@ -2438,7 +2438,8 @@
     "statusCancelled_one": "{{count}} 项取消",
     "statusCancelled_other": "{{count}} 项取消",
     "statusCleared": "清单已清空",
-    "openOverview": "打开会话概览查看后台任务"
+    "openOverview": "打开会话概览查看子代理",
+    "openOverviewShell": "打开会话概览查看后台终端"
   },
   "connect": {
     "cloudTitle": "DeskWand",
@@ -3041,8 +3042,8 @@
       "open": "打开代码审查"
     },
     "tasks": {
-      "title": "后台任务",
-      "empty": "没有后台任务",
+      "title": "子代理",
+      "empty": "没有子代理",
       "finishedCount": "{{count}} 个已结束",
       "showLess": "收起"
     },

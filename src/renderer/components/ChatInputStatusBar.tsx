@@ -135,6 +135,7 @@ export function ChatInputStatusBar({
   // 落点优先给还在跑的那条；都结束了就取最近一条（rows 本身按最近更新排序）。
   const focusTarget = rows.find((row) => row.status === "running") ?? rows[0];
   const focusOverviewTask = useAppStore((s) => s.focusOverviewTask);
+  const focusOverviewShellTasks = useAppStore((s) => s.focusOverviewShellTasks);
 
   const subagentChip = hasActivity ? (
     <Tooltip>
@@ -168,14 +169,29 @@ export function ChatInputStatusBar({
     </Tooltip>
   ) : null;
 
+  // 终端 chip 与子代理 chip 同一行、同一套尺寸：样式串是复制来的，改一处要两处一起看
+  //（`<Button>` base 的 `text-sm` / `font-medium` / `[&_svg]:size-4` / `h-9` 会把 chip
+  // 原本的 12px/400 与 12px 图标顶掉，所以下面这几条必须显式写回）。
   const shellChip =
     shellDetached.length > 0 ? (
-      <span className="flex h-auto min-h-5 min-w-0 items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-left text-xs font-normal text-foreground [&_svg]:size-3">
-        <SquareTerminal className="h-3 w-3 flex-none text-primary-text" />
-        <span className="flex-none">
-          {t("chat.shellTask.statusChip", { count: shellDetached.length })}
-        </span>
-      </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            type="button"
+            onClick={() => focusOverviewShellTasks()}
+            className="flex h-auto min-h-5 min-w-0 items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-left text-xs font-normal text-foreground transition-colors hover:bg-selected-surface [&_svg]:size-3"
+          >
+            <SquareTerminal className="h-3 w-3 flex-none text-primary-text" />
+            <span className="flex-none">
+              {t("chat.shellTask.statusChip", { count: shellDetached.length })}
+            </span>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="top">
+          {t("activity.openOverviewShell")}
+        </TooltipContent>
+      </Tooltip>
     ) : null;
 
   const rightZone =

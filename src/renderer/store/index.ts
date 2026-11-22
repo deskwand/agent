@@ -360,6 +360,10 @@ interface AppState {
   /** 每次点名自增。只靠 id 判"变了没有"的话，同一条被重复点名（面板里已经收起、
    *  消息区又点了一次）不会触发任何 effect —— 那一次点击就成了死路。 */
   overviewTaskFocusNonce: number;
+  /** 输入框那枚「N 个后台终端任务」chip 的落点：面板滚到「后台终端」分组后清掉。
+   *  用「未消费的请求」而不是编号：面板第一次打开时组件是在请求之后才挂载的，
+   *  「变了没有」的判法会把第一次点击吞掉。 */
+  overviewShellFocusPending: boolean;
   isConfigured: boolean;
   showConfigModal: boolean;
   setShowLoginModal: (show: boolean) => void;
@@ -597,6 +601,9 @@ interface AppState {
   /** 打开概览面板并选中一条后台任务（消息区那行、输入框 chip 的落点）。 */
   focusOverviewTask: (toolCallId: string) => void;
   clearOverviewTaskFocus: () => void;
+  /** 打开概览面板并滚到「后台终端」分组（输入框那枚终端 chip 的落点）。 */
+  focusOverviewShellTasks: () => void;
+  clearOverviewShellFocus: () => void;
   setIsConfigured: (configured: boolean) => void;
   setShowConfigModal: (show: boolean) => void;
   markInitialConfigStatusSeen: () => void;
@@ -848,6 +855,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   pendingExpandToolCallId: null,
   overviewTaskFocusId: null,
   overviewTaskFocusNonce: 0,
+  overviewShellFocusPending: false,
   isConfigured: false,
   cloudConfig: null,
   topUpOpen: false,
@@ -2057,6 +2065,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       lastVisibleContext: null,
     })),
   clearOverviewTaskFocus: () => set({ overviewTaskFocusId: null }),
+  focusOverviewShellTasks: () =>
+    set((state) => ({
+      ...sidebarSyncForMode(state, "overview"),
+      rightPanelMode: "overview",
+      overviewShellFocusPending: true,
+      // 概览不属于「上下文面板」家族，进去时把快照还回去（同 toggleOverview）。
+      lastVisibleContext: null,
+    })),
+  clearOverviewShellFocus: () => set({ overviewShellFocusPending: false }),
   setIsConfigured: (configured) => set({ isConfigured: configured }),
   setActiveTeamId: (id) => set({ activeTeamId: id }),
   setActiveTeamName: (name) => set({ activeTeamName: name }),

@@ -8,6 +8,7 @@ import {
   type ChatInputStatus,
 } from "../../renderer/components/ChatInputStatusBar";
 import type { BackgroundAgentRow } from "../../renderer/utils/subagent-card";
+import type { ShellTask } from "../../shared/shell-task";
 import { useAppStore } from "../../renderer/store";
 
 (
@@ -369,6 +370,77 @@ describe("background subagent entry", () => {
 
   it("没有后台行时整行不渲染", () => {
     renderEntry([]);
+    expect(container.querySelector("button")).toBeNull();
+  });
+});
+
+// 输入框上方那枚「N 个后台终端任务」原来是个死 `<span>`：点了什么都不发生。
+// 这里守住三条：可点 / 点开概览并请求滚到终端分组 / 只有还在跑（detached）的才计数。
+describe("background shell chip", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  function shellTask(status: ShellTask["status"]): ShellTask {
+    return {
+      id: "1",
+      sessionId: "s1",
+      toolCallId: "call-shell",
+      toolName: "bash",
+      command: "npx vitest run",
+      cwd: "/tmp",
+      startedAt: 0,
+      status,
+      tail: "",
+      bytesOut: 0,
+      exitCode: status === "detached" ? undefined : 0,
+    };
+  }
+
+  beforeEach(() => {
+    useAppStore.setState(useAppStore.getInitialState(), true);
+    container = document.createElement("div");
+    document.body.innerHTML = "";
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+  });
+
+  async function renderChip(shellTaskRows: ShellTask[]): Promise<void> {
+    await act(async () =>
+      root.render(
+        React.createElement(ChatInputStatusBar, {
+          status: null,
+          shellTaskRows,
+        }),
+      ),
+    );
+  }
+
+  it("点击打开会话概览，并请求滚到后台终端分组", async () => {
+    await renderChip([shellTask("detached")]);
+
+    // 按文案定位：将来同一行多一枚按钮也不会让这条断言误绿
+    const chip = Array.from(container.querySelectorAll("button")).find((b) =>
+      (b.textContent ?? "").includes("chat.shellTask.statusChip"),
+    );
+    expect(chip).toBeTruthy();
+
+    await act(async () => {
+      chip?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    const state = useAppStore.getState();
+    expect(state.rightPanelMode).toBe("overview");
+    expect(state.overviewShellFocusPending).toBe(true);
+    // 终端 chip 不点名任何子代理行
+    expect(state.overviewTaskFocusId).toBeNull();
+  });
+
+  it("只剩已结束的终端任务时，chip 不渲染", async () => {
+    await renderChip([shellTask("completed")]);
     expect(container.querySelector("button")).toBeNull();
   });
 });

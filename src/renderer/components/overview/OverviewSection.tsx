@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -10,15 +10,27 @@ export function OverviewSection({
   titleKey,
   action,
   defaultOpen = true,
+  openRequest,
   children,
 }: {
   titleKey: string;
   action?: ReactNode;
   defaultOpen?: boolean;
+  /** false → true 时展开这个区块（只展开，不替人收起）。挂载前就为 true 的请求
+   *  不补发：挂载前就 true 的情况只会出现在「区块默认展开」的调用点，本就看得见。 */
+  openRequest?: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(defaultOpen);
+  const seenRequest = useRef(openRequest);
+
+  useEffect(() => {
+    if (openRequest === undefined) return;
+    if (seenRequest.current === openRequest) return;
+    seenRequest.current = openRequest;
+    if (openRequest) setOpen(true);
+  }, [openRequest]);
 
   return (
     <section className="rounded-lg border border-border/20">

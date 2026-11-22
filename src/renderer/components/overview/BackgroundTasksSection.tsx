@@ -101,7 +101,22 @@ export function BackgroundTasksSection() {
 
   const focusId = useAppStore((s) => s.overviewTaskFocusId);
   const focusNonce = useAppStore((s) => s.overviewTaskFocusNonce);
+  const shellFocusPending = useAppStore((s) => s.overviewShellFocusPending);
+  const clearShellFocus = useAppStore((s) => s.clearOverviewShellFocus);
   const clearOverviewTaskFocus = useAppStore((s) => s.clearOverviewTaskFocus);
+
+  // 块元素放 state 而不是 ref：终端分组是条件渲染的，它挂上来那一刻要能再触发一次
+  // 滚动（见下），ref 不会引起重渲染。代价是区块挂载/卸载各多一次渲染，可接受。
+  const [shellBlockEl, setShellBlockEl] = useState<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!shellFocusPending) return;
+    // 区块收起（或此刻没有终端任务）时它还没挂载：等 setShellBlockEl 把它交进来，
+    // 本 effect 会因为依赖变化再跑一次 —— 只依赖请求标志就会漏掉这一次。
+    if (!shellBlockEl) return;
+    clearShellFocus();
+    shellBlockEl.scrollIntoView?.({ block: "nearest" });
+  }, [shellFocusPending, shellBlockEl, clearShellFocus]);
 
   // 同一时刻只展开一条：步骤列表本身就很长，两条并排会把这栏撑成一条流水账。
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -171,7 +186,10 @@ export function BackgroundTasksSection() {
     ));
 
   return (
-    <OverviewSection titleKey="overview.tasks.title">
+    <OverviewSection
+      titleKey="overview.tasks.title"
+      openRequest={shellFocusPending}
+    >
       <div ref={listRef}>
         {running.length === 0 && finished.length === 0 && (
           <p className="px-1 text-xs text-muted-foreground">
@@ -200,7 +218,11 @@ export function BackgroundTasksSection() {
         {renderRows(finishedVisible)}
         {pinnedFinished ? renderRows([pinnedFinished]) : null}
         {(shellDetached.length > 0 || shellFinished.length > 0) && (
-          <div className="mt-2 border-t border-border pt-2">
+          <div
+            ref={setShellBlockEl}
+            data-shell-tasks
+            className="mt-2 border-t border-border pt-2"
+          >
             <div className="mb-1 px-1 text-[10px] uppercase tracking-wide text-muted-foreground">
               {t("overview.shellTasks.title")}
             </div>

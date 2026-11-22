@@ -2441,7 +2441,8 @@
     "statusCancelled_one": "{{count}} item cancelled",
     "statusCancelled_other": "{{count}} items cancelled",
     "statusCleared": "List cleared",
-    "openOverview": "Open the overview to see background tasks"
+    "openOverview": "Open the overview to see subagents",
+    "openOverviewShell": "Open the overview to see background shell tasks"
   },
   "connect": {
     "cloudTitle": "DeskWand",
@@ -3044,8 +3045,8 @@
       "open": "Open code review"
     },
     "tasks": {
-      "title": "Background tasks",
-      "empty": "No background tasks",
+      "title": "Subagents",
+      "empty": "No subagents",
       "finishedCount": "{{count}} finished",
       "showLess": "Show less"
     },

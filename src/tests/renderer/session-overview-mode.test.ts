@@ -72,3 +72,37 @@ describe("overviewTaskFocusId", () => {
     expect(useAppStore.getState().overviewTaskFocusId).toBe("call-2");
   });
 });
+
+describe("focusOverviewShellTasks", () => {
+  it("打开概览面板，但不点名任何子代理行", () => {
+    useAppStore.getState().focusOverviewShellTasks();
+
+    const state = useAppStore.getState();
+    expect(state.rightPanelMode).toBe("overview");
+    expect(state.overviewTaskFocusId).toBeNull();
+    expect(state.overviewShellFocusPending).toBe(true);
+  });
+
+  it("面板消费后清掉，再点一次又是一次待消费的请求", () => {
+    useAppStore.getState().focusOverviewShellTasks();
+    useAppStore.getState().clearOverviewShellFocus();
+    expect(useAppStore.getState().overviewShellFocusPending).toBe(false);
+
+    useAppStore.getState().focusOverviewShellTasks();
+    expect(useAppStore.getState().overviewShellFocusPending).toBe(true);
+  });
+
+  it("从 review 切回概览时把侧栏快照还回去", () => {
+    useAppStore.getState().toggleOverview();
+    useAppStore.getState().openReview();
+    // 进入 review 属于面板家族：自动收起并记快照
+    expect(useAppStore.getState().sidebarCollapsed).toBe(true);
+    expect(useAppStore.getState().sidebarCollapsedBeforePanels).toBe(false);
+
+    useAppStore.getState().focusOverviewShellTasks();
+
+    expect(useAppStore.getState().rightPanelMode).toBe("overview");
+    expect(useAppStore.getState().sidebarCollapsed).toBe(false);
+    expect(useAppStore.getState().sidebarCollapsedBeforePanels).toBeNull();
+  });
+});

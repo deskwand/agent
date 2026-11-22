@@ -17,7 +17,9 @@ vi.mock("react-i18next", () => ({
 }));
 
 import { BackgroundTasksSection } from "../../renderer/components/overview/BackgroundTasksSection";
+import { OverviewSection } from "../../renderer/components/overview/OverviewSection";
 import { useAppStore } from "../../renderer/store";
+import type { ShellTask } from "../../shared/shell-task";
 import type {
   SubagentActivity,
   SubagentStep,
@@ -45,7 +47,10 @@ function activity(
   };
 }
 
-function seed(activities: Record<string, SubagentActivity>): void {
+function seed(
+  activities: Record<string, SubagentActivity>,
+  shellTasks: Record<string, ShellTask> = {},
+): void {
   useAppStore.setState({
     activeSessionId: "s1",
     sessionStates: {
@@ -69,6 +74,7 @@ function seed(activities: Record<string, SubagentActivity>): void {
         partialToolResults: {},
         backgroundAgents: [],
         subagentActivities: activities,
+        shellTasks,
       },
     },
   } as never);
@@ -79,6 +85,12 @@ let root: Root;
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true);
+  // jsdom 没有 scrollIntoView；每个用例拿一枚新的桩（同 chat-paged-history-loading.test.ts 的写法）。
+  Object.defineProperty(Element.prototype, "scrollIntoView", {
+    configurable: true,
+    writable: true,
+    value: vi.fn(),
+  });
   container = document.createElement("div");
   document.body.innerHTML = "";
   document.body.appendChild(container);
@@ -94,6 +106,29 @@ function rowFor(toolCallId: string): HTMLButtonElement | null {
   return container.querySelector<HTMLButtonElement>(
     `button[data-bg-task="${toolCallId}"]`,
   );
+}
+
+/** 取回 `beforeEach` 装上的那枚 scrollIntoView 桩。 */
+function scrollStub(): ReturnType<typeof vi.fn> {
+  return Element.prototype.scrollIntoView as unknown as ReturnType<
+    typeof vi.fn
+  >;
+}
+
+/** 一条还在后台跑的终端任务（`detached` 才会被计进输入框那枚 chip）。 */
+function detachedShell(toolCallId: string): ShellTask {
+  return {
+    id: "1",
+    sessionId: "s1",
+    toolCallId,
+    toolName: "bash",
+    command: "npx vitest run",
+    cwd: "/tmp",
+    startedAt: 0,
+    status: "detached",
+    tail: "",
+    bytesOut: 0,
+  };
 }
 
 /** 一条有步骤的代理：展开后应该能看到步骤区（SubagentSteps 的标题键）。 */
@@ -229,5 +264,129 @@ describe("BackgroundTasksSection", () => {
     });
 
     expect(container.textContent).toContain("overview.tasks.empty");
+  });
+  it("冷启动（面板首次打开）：请求已发出，挂载后就滚到终端分组", async () => {
+    seed({}, { "call-shell": detachedShell("call-shell") });
+    // 面板首次激活才挂载（RightPanelSlot），所以 chip 的点击发生在组件挂载之前
+    useAppStore.getState().focusOverviewShellTasks();
+
+    await act(async () => {
+      root.render(<BackgroundTasksSection />);
+    });
+
+    const block = container.querySelector<HTMLElement>("[data-shell-tasks]");
+    expect(block).not.toBeNull();
+    const scrollIntoView = scrollStub();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.contexts[0]).toBe(block);
+    // 请求是一次性的：消费后清掉
+    expect(useAppStore.getState().overviewShellFocusPending).toBe(false);
+  });
+
+  it("面板已打开时点 chip：滚到「后台终端」分组", async () => {
+    seed({}, { "call-shell": detachedShell("call-shell") });
+
+    await act(async () => {
+      root.render(<BackgroundTasksSection />);
+    });
+    const block = container.querySelector<HTMLElement>("[data-shell-tasks]");
+    expect(block).not.toBeNull();
+
+    await act(async () => {
+      useAppStore.getState().focusOverviewShellTasks();
+    });
+
+    const scrollIntoView = scrollStub();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    // 滚的是终端块本身，不是列表顶部
+    expect(scrollIntoView.mock.contexts[0]).toBe(block);
+  });
+
+  it("连点两次：滚两次（第二次不能被吞）", async () => {
+    seed({}, { "call-shell": detachedShell("call-shell") });
+
+    await act(async () => {
+      root.render(<BackgroundTasksSection />);
+    });
+
+    await act(async () => {
+      useAppStore.getState().focusOverviewShellTasks();
+    });
+    await act(async () => {
+      useAppStore.getState().focusOverviewShellTasks();
+    });
+
+    expect(scrollStub()).toHaveBeenCalledTimes(2);
+  });
+
+  it("区块被收起时点 chip：先展开，再滚到终端分组", async () => {
+    seed({}, { "call-shell": detachedShell("call-shell") });
+
+    await act(async () => {
+      root.render(<BackgroundTasksSection />);
+    });
+
+    // 收起整个区块（t mock 对未知 key 返回 key，所以标题文本就是 key 本身）
+    const header = Array.from(
+      container.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((b) => b.textContent === "overview.tasks.title");
+    expect(header).not.toBeNull();
+    await act(async () => header?.click());
+    expect(container.querySelector("[data-shell-tasks]")).toBeNull();
+
+    await act(async () => {
+      useAppStore.getState().focusOverviewShellTasks();
+    });
+
+    // 区块自己展开了，终端分组回到 DOM，并且滚了它
+    const block = container.querySelector<HTMLElement>("[data-shell-tasks]");
+    expect(block).not.toBeNull();
+    const scrollIntoView = scrollStub();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.contexts[0]).toBe(block);
+    // 收起过又重新展开，也是把请求消费掉
+    expect(useAppStore.getState().overviewShellFocusPending).toBe(false);
+  });
+});
+
+describe("OverviewSection openRequest", () => {
+  it("mount 时就是 true 也不把 defaultOpen={false} 的区块撑开", async () => {
+    await act(async () => {
+      root.render(
+        <OverviewSection
+          titleKey="overview.tasks.title"
+          defaultOpen={false}
+          openRequest
+        >
+          <p>body</p>
+        </OverviewSection>,
+      );
+    });
+
+    expect(container.textContent).not.toContain("body");
+  });
+
+  it("false → true 时展开，之后不会自己收起", async () => {
+    const render = (openRequest: boolean) =>
+      act(async () => {
+        root.render(
+          <OverviewSection
+            titleKey="overview.tasks.title"
+            defaultOpen={false}
+            openRequest={openRequest}
+          >
+            <p>body</p>
+          </OverviewSection>,
+        );
+      });
+
+    await render(false);
+    expect(container.textContent).not.toContain("body");
+
+    await render(true);
+    expect(container.textContent).toContain("body");
+
+    await render(false);
+    expect(container.textContent).toContain("body");
   });
 });
