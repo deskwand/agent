@@ -233,8 +233,8 @@ describe("process summary trigger label", () => {
         { width: "70px" },
       ]);
       expect(calls[0]?.options).toEqual({
-        duration: 320,
-        easing: "cubic-bezier(.34, 1.56, .64, 1)",
+        duration: 460,
+        easing: "cubic-bezier(.3, 1.4, .55, 1)",
       });
     });
 
@@ -247,8 +247,8 @@ describe("process summary trigger label", () => {
         { width: "140px" },
       ]);
       expect(calls[0]?.options).toEqual({
-        duration: 320,
-        easing: "cubic-bezier(.34, 1.56, .64, 1)",
+        duration: 460,
+        easing: "cubic-bezier(.3, 1.4, .55, 1)",
       });
     });
 
@@ -289,8 +289,8 @@ describe("process summary trigger label", () => {
         { transform: "scaleX(1) scaleY(1)" },
       ]);
       expect(calls[1]?.options).toEqual({
-        duration: 300,
-        easing: "cubic-bezier(.34, 1.4, .64, 1)",
+        duration: 420,
+        easing: "cubic-bezier(.34, 1.25, .64, 1)",
       });
     });
 

@@ -327,11 +327,14 @@ export const ProcessSummaryBlock = memo(function ProcessSummaryBlock({
   );
 });
 
-const LABEL_SPRING_MS = 320;
-/** 过冲 ~10%：98px 的位移约 9px，几 px 的小切换只有 3~4px（效果图实测）。 */
-const LABEL_SPRING_EASING = "cubic-bezier(.34, 1.56, .64, 1)";
-const LABEL_STRETCH_MS = 300;
-const LABEL_STRETCH_EASING = "cubic-bezier(.34, 1.4, .64, 1)";
+// 460ms：320ms 时 0.3 秒就收完，观感是「啪」一下弹到位，读不出橡皮筋的手感。
+// 再长（560ms+）会盖住下一次步骤切换，连续快切时中途被打断反而更乱。
+const LABEL_SPRING_MS = 460;
+/** 曲线峰值实测过冲 5.3%（原 .34,1.56 是 9.8%）：98px 的位移约 5px。 */
+const LABEL_SPRING_EASING = "cubic-bezier(.3, 1.4, .55, 1)";
+// keyframes 不变；缓动 1.4→1.25 让每段内的瞬态拉伸一并发软（峰值 5.3%→2.0%）。
+const LABEL_STRETCH_MS = 420;
+const LABEL_STRETCH_EASING = "cubic-bezier(.34, 1.25, .64, 1)";
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 function isReducedMotion(): boolean {
