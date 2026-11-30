@@ -1951,7 +1951,10 @@
       "userReplied": "已跳过 · 你在对话里直接回复",
       "interrupted": "会话已中断"
     },
-    "openInOverview": "在概览中查看"
+    "openInOverview": "在概览中查看",
+    "actionWorkspacePeers": "查看并行会话",
+    "actionAskUser": "询问用户",
+    "actionOcr": "识别文字"
   },
   "imageLightbox": {
     "close": "关闭",

@@ -351,5 +351,16 @@ export function getToolLabel(
     return t("tool.actionTodoWrite");
   }
 
+  // --- 并行会话 / 追问 / 文字识别（没有分支就会回落成英文原名） ---
+  if (nameLower === "workspace_peers") {
+    return t("tool.actionWorkspacePeers");
+  }
+  if (nameLower === "ask_user") {
+    return t("tool.actionAskUser");
+  }
+  if (nameLower === "ocr") {
+    return t("tool.actionOcr");
+  }
+
   return name;
 }

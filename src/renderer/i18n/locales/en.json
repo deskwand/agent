@@ -1952,7 +1952,10 @@
       "userReplied": "Skipped · you replied in chat",
       "interrupted": "Session interrupted"
     },
-    "openInOverview": "View in overview"
+    "openInOverview": "View in overview",
+    "actionWorkspacePeers": "Check parallel sessions",
+    "actionAskUser": "Ask user",
+    "actionOcr": "Read text from image"
   },
   "imageLightbox": {
     "close": "Close",
