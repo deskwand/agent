@@ -1344,7 +1344,8 @@
       "completed": "后台完成 · exit {{code}}",
       "failed": "后台失败 · exit {{code}}",
       "timeout": "超时已终止",
-      "killed": "已取消"
+      "killed": "已取消",
+      "detached": "后台运行中"
     }
   },
   "steer": {

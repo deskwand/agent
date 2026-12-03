@@ -1345,7 +1345,8 @@
       "completed": "Finished · exit {{code}}",
       "failed": "Failed · exit {{code}}",
       "timeout": "Timed out",
-      "killed": "Cancelled"
+      "killed": "Cancelled",
+      "detached": "Running in background"
     }
   },
   "steer": {
