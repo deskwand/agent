@@ -1,8 +1,8 @@
 diff --git a/node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js b/node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js
-index 009632b..6d5a901 100644
+index 38d0081..f9dec40 100644
 --- a/node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js
 +++ b/node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js
-@@ -863,7 +863,10 @@ export class AgentSession {
+@@ -876,7 +876,10 @@ export class AgentSession {
          if (this._agentRunAbortRequested)
              return false;
          const settings = this.settingsManager.getRetrySettings();
@@ -14,7 +14,7 @@ index 009632b..6d5a901 100644
              return false;
          }
          for (let i = event.messages.length - 1; i >= 0; i--) {
-@@ -3202,7 +3205,7 @@ export class AgentSession {
+@@ -3257,7 +3260,7 @@ export class AgentSession {
              return false;
          }
          this._retryAttempt++;
@@ -24,7 +24,7 @@ index 009632b..6d5a901 100644
              this._retryAttempt--;
              return false;
 diff --git a/node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/loader.js b/node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/loader.js
-index 7178a02..913dcb7 100644
+index 9b9339a..a7f06e2 100644
 --- a/node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/loader.js
 +++ b/node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/loader.js
 @@ -40,25 +40,194 @@ function getAliases() {
@@ -235,10 +235,10 @@ index 7178a02..913dcb7 100644
      const piAiOauthEntry = resolveWorkspaceOrImport("ai/dist/oauth.js", "@earendil-works/pi-ai/oauth");
      const piAiProvidersEntry = resolveWorkspaceOrImport("ai/dist/providers/all.js", "@earendil-works/pi-ai/providers/all");
 diff --git a/node_modules/@earendil-works/pi-coding-agent/dist/core/settings-manager.d.ts b/node_modules/@earendil-works/pi-coding-agent/dist/core/settings-manager.d.ts
-index 5d05602..2719a5c 100644
+index 20f327c..51f514c 100644
 --- a/node_modules/@earendil-works/pi-coding-agent/dist/core/settings-manager.d.ts
 +++ b/node_modules/@earendil-works/pi-coding-agent/dist/core/settings-manager.d.ts
-@@ -146,6 +146,7 @@ export declare class SettingsManager {
+@@ -148,6 +148,7 @@ export declare class SettingsManager {
          maxRetries: number;
          baseDelayMs: number;
          maxAgentDelayMs: number;
@@ -247,10 +247,10 @@ index 5d05602..2719a5c 100644
      getHttpIdleTimeoutMs(): number;
      setHttpIdleTimeoutMs(timeoutMs: number): void;
 diff --git a/node_modules/@earendil-works/pi-coding-agent/dist/core/settings-manager.js b/node_modules/@earendil-works/pi-coding-agent/dist/core/settings-manager.js
-index 1a02347..5de81ba 100644
+index bc8bc32..43fa291 100644
 --- a/node_modules/@earendil-works/pi-coding-agent/dist/core/settings-manager.js
 +++ b/node_modules/@earendil-works/pi-coding-agent/dist/core/settings-manager.js
-@@ -708,6 +708,7 @@ export class SettingsManager {
+@@ -729,6 +729,7 @@ export class SettingsManager {
              maxRetries: this.settings.retry?.maxRetries ?? SETTINGS_DEFAULTS.retry.maxRetries,
              baseDelayMs: this.settings.retry?.baseDelayMs ?? SETTINGS_DEFAULTS.retry.baseDelayMs,
              maxAgentDelayMs: this.settings.retry?.maxAgentDelayMs ?? SETTINGS_DEFAULTS.retry.maxAgentDelayMs,
@@ -259,7 +259,7 @@ index 1a02347..5de81ba 100644
      }
      getHttpIdleTimeoutMs() {
 diff --git a/node_modules/@earendil-works/pi-coding-agent/dist/core/settings-schema.d.ts b/node_modules/@earendil-works/pi-coding-agent/dist/core/settings-schema.d.ts
-index 99113ea..6fe29e4 100644
+index 22984c2..53e21d2 100644
 --- a/node_modules/@earendil-works/pi-coding-agent/dist/core/settings-schema.d.ts
 +++ b/node_modules/@earendil-works/pi-coding-agent/dist/core/settings-schema.d.ts
 @@ -26,6 +26,7 @@ declare const RetrySettingsSchema: Type.TObject<{
@@ -271,7 +271,7 @@ index 99113ea..6fe29e4 100644
          timeoutMs: Type.TOptional<Type.TNumber>;
          maxRetries: Type.TOptional<Type.TNumber>;
 diff --git a/node_modules/@earendil-works/pi-coding-agent/dist/core/settings-schema.js b/node_modules/@earendil-works/pi-coding-agent/dist/core/settings-schema.js
-index 45c3ce8..7f6c5e9 100644
+index 6169ad0..294ee9b 100644
 --- a/node_modules/@earendil-works/pi-coding-agent/dist/core/settings-schema.js
 +++ b/node_modules/@earendil-works/pi-coding-agent/dist/core/settings-schema.js
 @@ -45,6 +45,9 @@ const RetrySettingsSchema = Type.Object({

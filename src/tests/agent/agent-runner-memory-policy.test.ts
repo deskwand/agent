@@ -57,8 +57,15 @@ describe("AgentRunner memory policy integration", () => {
       "export { piSessionFileContainsLegacyMemoryContext };",
     );
     expect(text).toContain("let sessionFileForRun = piSessionFile;");
-    expect(text).toContain("PiSessionManager.open(sessionFileForRun)");
     expect(text).not.toContain("PiSessionManager.open(piSessionFile)");
+    // 1.8.0 起 open 不带 sessionDir 会把新建会话落到默认目录：跑会话与冷启动压缩
+    // 会话都必须带目录。两处都用正则跨空白匹配 —— prettier 改行宽就把字面量拆掉。
+    expect(text).toMatch(
+      /PiSessionManager\.open\(\s*sessionFileForRun,\s*sessionDir,?\s*\)/,
+    );
+    expect(text).toMatch(
+      /PiSessionManager\.open\(\s*restoreFile,\s*path\.dirname\(restoreFile\),?\s*\)/,
+    );
     expect(
       text.match(
         /piSessionFileContainsLegacyMemoryContext\(sessionFileForRun\)/g,

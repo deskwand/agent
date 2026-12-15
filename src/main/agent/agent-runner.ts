@@ -3757,11 +3757,13 @@ Tool routing:\n
           );
         }
 
-        const sessionDir = sessionFileForRun
-          ? undefined
-          : path.join(userDeskWandDir, "pi-sessions", session.id);
+        const sessionDir = path.join(
+          userDeskWandDir,
+          "pi-sessions",
+          session.id,
+        );
         const piSessionManager = sessionFileForRun
-          ? PiSessionManager.open(sessionFileForRun)
+          ? PiSessionManager.open(sessionFileForRun, sessionDir)
           : PiSessionManager.create(effectiveCwd, sessionDir);
 
         const settingsManager = PiSettingsManager.inMemory({
@@ -5504,7 +5506,10 @@ Tool routing:\n
         model: piModel,
         thinkingLevel,
         modelRuntime,
-        sessionManager: PiSessionManager.open(restoreFile),
+        sessionManager: PiSessionManager.open(
+          restoreFile,
+          path.dirname(restoreFile),
+        ),
         settingsManager: PiSettingsManager.inMemory({
           compaction: compactionSettings,
           retry: {
