@@ -327,13 +327,15 @@ export const ProcessSummaryBlock = memo(function ProcessSummaryBlock({
   );
 });
 
-// 460ms：320ms 时 0.3 秒就收完，观感是「啪」一下弹到位，读不出橡皮筋的手感。
-// 再长（560ms+）会盖住下一次步骤切换，连续快切时中途被打断反而更乱。
-const LABEL_SPRING_MS = 460;
+// 640ms：460ms 时读起来仍像「啪」一下到位，橡皮筋的慢收尾看不出来。
+// 代价是越长越容易撞上下一次步骤切换：宽度会从实时宽度接着弹（见下面 `liveWidth`），
+// 挤压动画跑着时不重开，所以连续快切只剩宽度在动。
+const LABEL_SPRING_MS = 640;
 /** 曲线峰值实测过冲 5.3%（原 .34,1.56 是 9.8%）：98px 的位移约 5px。 */
 const LABEL_SPRING_EASING = "cubic-bezier(.3, 1.4, .55, 1)";
 // keyframes 不变；缓动 1.4→1.25 让每段内的瞬态拉伸一并发软（峰值 5.3%→2.0%）。
-const LABEL_STRETCH_MS = 420;
+// 跟宽度同比例放长，收尾比宽度早 60ms（原来早 40ms）。
+const LABEL_STRETCH_MS = 580;
 const LABEL_STRETCH_EASING = "cubic-bezier(.34, 1.25, .64, 1)";
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
