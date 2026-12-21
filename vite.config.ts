@@ -61,6 +61,7 @@ function transformLoadJs(code: string): string {
     'import { metaOAuth } from "./meta.js";',
     'import { xaiOAuth } from "./xai.js";',
     'import { createRadiusOAuth } from "./radius.js";',
+    'import { createGoogleAiUltraOAuth } from "./google-ai-ultra.js";',
   ].join("\n");
   code = code.replace(
     "let bundledLoaders;",
@@ -89,6 +90,9 @@ function transformLoadJs(code: string): string {
       "return xaiOAuth;",
     'return (await importOAuthModule("./radius.ts")).createRadiusOAuth(options);':
       "return createRadiusOAuth(options);",
+    // pi-ai 1.10.0 起新增的 Google AI Ultra flow（loadGoogleAiUltraOAuth）。
+    'return (await importOAuthModule("./google-ai-ultra.ts")).createGoogleAiUltraOAuth(client);':
+      "return createGoogleAiUltraOAuth(client);",
   };
   for (const [from, to] of Object.entries(dyn2static)) {
     code = code.replace(from, to);
