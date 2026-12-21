@@ -39,6 +39,12 @@ function populateDarwinArtifacts(root: string, arch: string = "arm64"): void {
   );
   makeDir(path.join(root, "dist-electron"));
   makeFile(path.join(root, "dist-electron/main/photon_rs_bg.wasm"));
+  makeFile(
+    path.join(
+      root,
+      "dist-electron/main/pi-subagents-skills/workflow-authoring/SKILL.md",
+    ),
+  );
   makeDir(path.join(root, "dist"));
   // worklet 由 public/ 原样拷进 dist，不是打包图的产物
   makeFile(path.join(root, "dist/pcm-worklet.js"));
@@ -62,6 +68,12 @@ function populateWin32Artifacts(root: string): void {
   );
   makeDir(path.join(root, "dist-electron"));
   makeFile(path.join(root, "dist-electron/main/photon_rs_bg.wasm"));
+  makeFile(
+    path.join(
+      root,
+      "dist-electron/main/pi-subagents-skills/workflow-authoring/SKILL.md",
+    ),
+  );
   makeDir(path.join(root, "dist"));
   // worklet 由 public/ 原样拷进 dist，不是打包图的产物
   makeFile(path.join(root, "dist/pcm-worklet.js"));
@@ -163,6 +175,21 @@ describe("pre-build-check: runChecks", () => {
   it("reports hasFatal when the photon wasm is missing from the main bundle", () => {
     populateDarwinArtifacts(tmpDir, "arm64");
     fs.rmSync(path.join(tmpDir, "dist-electron/main/photon_rs_bg.wasm"));
+
+    const result = runChecks(tmpDir, "darwin", "arm64");
+
+    expect(result.failed).toBeGreaterThan(0);
+    expect(result.hasFatal).toBe(true);
+  });
+
+  it("reports hasFatal when the pi-subagents workflow skill is missing from the main bundle", () => {
+    populateDarwinArtifacts(tmpDir, "arm64");
+    fs.rmSync(
+      path.join(
+        tmpDir,
+        "dist-electron/main/pi-subagents-skills/workflow-authoring/SKILL.md",
+      ),
+    );
 
     const result = runChecks(tmpDir, "darwin", "arm64");
 

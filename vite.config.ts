@@ -2,7 +2,7 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import electron from "vite-plugin-electron";
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
-import { resolve } from "path";
+import { dirname, resolve } from "path";
 import { builtinModules } from "module";
 
 // Node built-in modules must be external for Electron main process
@@ -300,6 +300,99 @@ function codemodeArtifactsPlugin(): Plugin {
 }
 
 /**
+ * pi-subagents 0.27.0 的 `dist/workflow/tool-description.js` 在模块顶层算：
+ *   fileURLToPath(new URL("../../skills/workflow-authoring/SKILL.md", import.meta.url))
+ * Vite 的 `vite:asset-import-meta-url` 插件把「字面量 + import.meta.url」的 `new URL` 当**资产引用**，
+ * 且对这条路径强制 `forceInline = true` ⇒ 19KB 的 SKILL.md 被整份内联成
+ * `data:text/markdown;base64,…`。打包后的 chunk 里于是变成
+ *   fileURLToPath(new URL("data:text/markdown;base64,…"))
+ * `require` 这个 chunk 时立刻抛 `TypeError [ERR_INVALID_URL_SCHEME]: The URL must be of
+ * scheme file`，AgentRunner 建新 pi 会话的 `await import("@tintinweb/pi-subagents/dist/index.js")`
+ * 每次都失败 —— 对话里只剩一句 `Error: The URL must be of scheme file`。
+ * （证据：~/.deskwand/logs/app-*.log 的 `[AgentRunner] Error` 栈顶
+ * `fileURLToPath (node:internal/url:1511:11)` ← `index-BUtu2K4v.js` ← `index-Cz0ap2_0.js` 的 require）
+ *
+ * 修法：相对路径改到 chunk 同目录（dist-electron/main/pi-subagents-skills/…，由本插件 closeBundle
+ * 从命中的那份 pi-subagents 包里拷过来），并给 `new URL` 加 `/* @vite-ignore *\/`
+ * （vite:asset-import-meta-url 见到它就跳过，源代码里 config.js:hasViteIgnoreRE）。
+ * 打包成 CJS 后 `import.meta.url` 由 Rollup 换成 `pathToFileURL(__filename).href`，asar 内可用。
+ */
+const PI_SUBAGENTS_WORKFLOW_SKILL_MODULE =
+  "/@tintinweb/pi-subagents/dist/workflow/tool-description.js";
+const PI_SUBAGENTS_WORKFLOW_SKILL_URL_CALL =
+  'new URL("../../skills/workflow-authoring/SKILL.md", import.meta.url)';
+export const PI_SUBAGENTS_WORKFLOW_SKILL_RELATIVE_PATH =
+  "./pi-subagents-skills/workflow-authoring/SKILL.md";
+
+/** 纯文本变换，独立导出便于守卫测试直接跑（见 tests/pi-subagents-workflow-skill.test.ts）。 */
+export function transformPiSubagentsWorkflowSkill(code: string): string {
+  if (!code.includes(PI_SUBAGENTS_WORKFLOW_SKILL_URL_CALL)) {
+    throw new Error(
+      "[pi-subagents-workflow-skill] dist/workflow/tool-description.js changed: " +
+        `expected to find ${PI_SUBAGENTS_WORKFLOW_SKILL_URL_CALL}. ` +
+        "Re-derive the transform from node_modules/@tintinweb/pi-subagents/dist/workflow/tool-description.js.",
+    );
+  }
+  // tsconfig.node.json 的 lib 不含 ES2021 ⇒ 用 split/join 而不是 replaceAll
+  return code
+    .split(PI_SUBAGENTS_WORKFLOW_SKILL_URL_CALL)
+    .join(
+      `new URL(/* @vite-ignore */ ${JSON.stringify(PI_SUBAGENTS_WORKFLOW_SKILL_RELATIVE_PATH)}, import.meta.url)`,
+    );
+}
+
+export function piSubagentsWorkflowSkillPlugin(): Plugin {
+  // transform 时记下命中的那份 pi-subagents 包里 SKILL.md 的位置（可能不止一份拷贝），
+  // closeBundle 按同样的来源拷贝，避免「改写 A 份、拷贝 B 份」的内容错配。
+  const skillSources = new Set<string>();
+  return {
+    name: "pi-subagents-workflow-skill",
+    // pre 保证先于 vite:asset-import-meta-url 看到原始字面量（后者若是先跑，这里会因找不到字面量报错）
+    enforce: "pre",
+    transform(code, id) {
+      const cleanId = id.split("?")[0].replace(/\\/g, "/");
+      if (!cleanId.endsWith(PI_SUBAGENTS_WORKFLOW_SKILL_MODULE)) return null;
+      const skillSource = resolve(
+        dirname(cleanId),
+        "../../skills/workflow-authoring/SKILL.md",
+      );
+      if (!existsSync(skillSource)) {
+        throw new Error(
+          `[pi-subagents-workflow-skill] SKILL.md not found: ${skillSource}`,
+        );
+      }
+      skillSources.add(skillSource);
+      return transformPiSubagentsWorkflowSkill(code);
+    },
+    closeBundle() {
+      if (skillSources.size === 0) {
+        throw new Error(
+          "[pi-subagents-workflow-skill] never saw dist/workflow/tool-description.js — " +
+            "pi-subagents changed; re-check this plugin and delete it if the workflow skill is gone.",
+        );
+      }
+      const skillDest = resolve(
+        process.cwd(),
+        "dist-electron/main",
+        PI_SUBAGENTS_WORKFLOW_SKILL_RELATIVE_PATH,
+      );
+      mkdirSync(dirname(skillDest), { recursive: true });
+      skillSources.forEach((source) => copyFileSync(source, skillDest));
+    },
+  };
+}
+
+/** 主进程 entry 的 vite 插件列表（导出便于守卫测试断言注册情况）。 */
+export function mainProcessPlugins(): Plugin[] {
+  return [
+    piOAuthElectronPlugin(),
+    photonWasmPlugin(),
+    codemodeArtifactsPlugin(),
+    piSubagentsWorkflowSkillPlugin(),
+  ];
+}
+
+/**
  * `@earendil-works/pi-mcp` 打包后必须**只有一个模块实例** —— 由两处 `resolve.dedupe` 保证：
  * 顶层 `resolve`（renderer）与主进程 entry 的内嵌 `vite.resolve`（app 的 MCP 代码编在那里，
  * 且内嵌配置**不继承**顶层 resolve）。
@@ -327,11 +420,7 @@ export default defineConfig({
           args.startup();
         },
         vite: {
-          plugins: [
-            piOAuthElectronPlugin(),
-            photonWasmPlugin(),
-            codemodeArtifactsPlugin(),
-          ],
+          plugins: mainProcessPlugins(),
           // 主进程有自己这份内嵌 vite 配置，**不继承**顶层 resolve ——
           // 所以 dedupe 必须在这里再声明一次（app 的 MCP 代码就编在这里）。
           resolve: {

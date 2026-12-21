@@ -115,6 +115,15 @@ function buildCheckList(platform, arch) {
       severity: 'fatal',
     },
     {
+      // pi-subagents 读 workflow-authoring skill 的路径由 vite.config.ts 的
+      // pi-subagents-workflow-skill 插件拷到 chunk 同目录（见该插件注释的线上事故）。
+      // 漏拷不会报构建错，只在这里拦。
+      label: 'pi-subagents workflow skill (pi-subagents-skills/workflow-authoring/SKILL.md)',
+      relPath: 'dist-electron/main/pi-subagents-skills/workflow-authoring/SKILL.md',
+      type: 'file',
+      severity: 'fatal',
+    },
+    {
       label: 'Renderer output (dist/)',
       relPath: 'dist',
       type: 'dir',
