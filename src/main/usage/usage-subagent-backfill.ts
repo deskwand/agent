@@ -16,10 +16,11 @@
  * 新产生的子代理花费要等下次启动才显示。注意：不要把它塞进"每次 app 运行只跑一次"的
  * 缓存里。
  *
- * 目录形状与主对话根不同：`<root>/<projectSlug>/<file>.jsonl`，会话 id 在文件头里，
- * 不能从目录名取。
+ * 目录形状：pi 根的旧 flat `<slug>/<file>.jsonl`、pi 根的 per-parent 嵌套
+ * `<slug>/<parentSessionId>/<file>.jsonl`，以及 deskwand 会话根里的嵌套
+ * `<sessionId>/<parentSessionId>/<file>.jsonl`。会话 id 在文件头里，不能从目录名取。
  */
-import { readdirSync, readFileSync, statSync } from "fs";
+import { type Dirent, readdirSync, readFileSync, statSync } from "fs";
 import { isAbsolute, join, relative, win32 } from "path";
 import type { DatabaseSync } from "node:sqlite";
 import { logWarn } from "../utils/logger";
@@ -92,38 +93,109 @@ interface Candidate {
   size: number;
 }
 
-function walk(root: string): Candidate[] | null {
-  let projectDirs: string[];
+/** 读目录，读不到回空数组（单个目录读不到不影响其它目录）。 */
+function entriesOf(dir: string): Dirent[] {
   try {
-    projectDirs = readdirSync(root);
+    return readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+}
+
+function jsonlNames(dir: string): string[] {
+  return entriesOf(dir)
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".jsonl"))
+    .map((entry) => entry.name);
+}
+
+function subdirNames(dir: string): string[] {
+  return entriesOf(dir)
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+}
+
+function toCandidate(absPath: string, relPath: string): Candidate | null {
+  try {
+    const stat = statSync(absPath);
+    return {
+      relPath,
+      absPath,
+      mtime: Math.floor(stat.mtimeMs),
+      size: stat.size,
+    };
+  } catch {
+    // 指纹缺失只会让下一轮重读一次，不阻塞本轮
+    return null;
+  }
+}
+
+/**
+ * 递归收集 `dir` 下的 `*.jsonl`，最多再下钻 `depthLeft` 层。
+ *
+ * 0.27 的 per-parent 会把子代理会话嵌到父会话目录下；嵌套的子代理自己落盘的
+ * （`persist_session: true`）还会再深一层。
+ */
+function collectJsonl(
+  dir: string,
+  relPrefix: string,
+  depthLeft: number,
+  out: Candidate[],
+): void {
+  for (const name of jsonlNames(dir)) {
+    const c = toCandidate(join(dir, name), `${relPrefix}/${name}`);
+    if (c) out.push(c);
+  }
+  if (depthLeft <= 0) return;
+  for (const sub of subdirNames(dir)) {
+    collectJsonl(join(dir, sub), `${relPrefix}/${sub}`, depthLeft - 1, out);
+  }
+}
+
+/**
+ * pi 的会话根：旧的 flat `<slug>/*.jsonl`，以及 0.27 起 per-parent 的嵌套
+ * `<slug>/<parentSessionId>/*.jsonl`（CLI 父会话派生的子代理会话）。
+ * 根读不到返回 null，调用方据此上报 rootUnreadable。
+ *
+ * flat 文件的指纹 key 保持旧形状 `<slug>/<name>`（不加前缀）：换了它会让升级后第一轮
+ * 重读整个 pi 请料（包含用户的 CLI 聊天会话），而用量行本来就不会重复计数。
+ */
+function scanPiSessions(root: string): Candidate[] | null {
+  let slugs: string[];
+  try {
+    slugs = readdirSync(root);
   } catch {
     return null;
   }
   const out: Candidate[] = [];
-  for (const projectSlug of projectDirs) {
-    const projectPath = join(root, projectSlug);
-    let names: string[];
-    try {
-      names = readdirSync(projectPath);
-    } catch {
-      // 单个目录读不到：跳过它，本轮不记指纹（下轮重试），但不影响其它目录
-      continue;
+  for (const slug of slugs) {
+    const slugDir = join(root, slug);
+    for (const name of jsonlNames(slugDir)) {
+      const c = toCandidate(join(slugDir, name), `${slug}/${name}`);
+      if (c) out.push(c);
     }
-    for (const name of names) {
-      if (!name.endsWith(".jsonl")) continue;
-      const absPath = join(projectPath, name);
-      try {
-        const stat = statSync(absPath);
-        out.push({
-          // 指纹表已按来源分表，relPath 不再需要前缀来避碰
-          relPath: `${projectSlug}/${name}`,
-          absPath,
-          mtime: Math.floor(stat.mtimeMs),
-          size: stat.size,
-        });
-      } catch {
-        // 指纹缺失只会让下一轮重读一次，不阻塞本轮
-      }
+    for (const parent of subdirNames(slugDir)) {
+      collectJsonl(join(slugDir, parent), `pi:${slug}/${parent}`, 2, out);
+    }
+  }
+  return out;
+}
+
+/**
+ * deskwand 会话根里的嵌套子代理会话：`<sessionId>/<parentSessionId>/…/*.jsonl`。
+ * **不**看 `<sessionId>/*.jsonl` 这一层 —— 它们是聊天会话语料（数百 MB），
+ * 不能被这个回填顺手读一遍。
+ */
+function scanDeskSessionsNested(root: string): Candidate[] {
+  const out: Candidate[] = [];
+  for (const sessionId of subdirNames(root)) {
+    const sessionDir = join(root, sessionId);
+    for (const parent of subdirNames(sessionDir)) {
+      collectJsonl(
+        join(sessionDir, parent),
+        `dw:${sessionId}/${parent}`,
+        2,
+        out,
+      );
     }
   }
   return out;
@@ -166,8 +238,9 @@ export async function backfillSubagentUsageFromSessions(
     filesUnchanged: 0,
     rootUnreadable: false,
   };
-  const files = walk(sessionsRoot);
-  if (!files) return { ...result, rootUnreadable: true };
+  const piFiles = scanPiSessions(sessionsRoot);
+  if (!piFiles) return { ...result, rootUnreadable: true };
+  const files = [...piFiles, ...scanDeskSessionsNested(deskwandSessionsRoot)];
 
   const fingerprint = db.prepare(
     `SELECT mtime, size, parser_version FROM ${SCAN_TABLE} WHERE path = ?`,

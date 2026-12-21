@@ -356,6 +356,203 @@ describe("backfillSubagentUsageFromSessions", () => {
     expect(result.rootUnreadable).toBe(true);
     expect(result.inserted).toBe(0);
   });
+
+  it("imports a per-parent nested child under the deskwand session dir", async () => {
+    // 0.27 起 sessionLayout 默认 per-parent：子代理会话落在父会话文件同目录的
+    // <parentSessionId>/ 下，对 deskwand 就是 pi-sessions/<id>/<parentId>/。
+    const childFile = path.join(
+      deskwandRoot,
+      PARENT_ID,
+      "child-nested",
+      "c1.jsonl",
+    );
+    fs.mkdirSync(path.dirname(childFile), { recursive: true });
+    fs.writeFileSync(
+      childFile,
+      [
+        header("child-nested-1", parentPath()),
+        assistant(
+          "e1",
+          "deskwand:deepseek",
+          "deepseek-flash",
+          1_760_000_000_000,
+          {
+            input: 10,
+            output: 5,
+            cacheRead: 0,
+            cacheWrite: 0,
+          },
+        ),
+      ].join("\n"),
+    );
+
+    const result = await backfillSubagentUsageFromSessions(
+      db,
+      root,
+      deskwandRoot,
+    );
+    expect(result.inserted).toBe(1);
+    const row = db
+      .prepare("SELECT * FROM usage_records WHERE source = 'subagent'")
+      .get() as unknown as Record<string, unknown>;
+    expect(row).toMatchObject({
+      session_id: PARENT_ID,
+      dedup_key: "submsg:child-nested-1:e1",
+    });
+  });
+
+  it("imports a nested child that persists its own session one level deeper", async () => {
+    // 嵌套子代理默认不落盘（persistSession = nested ? false : rememberAgents），
+    // 但 agent 文件可显式 persist_session: true，此时文件在第三层。
+    const childFile = path.join(
+      deskwandRoot,
+      PARENT_ID,
+      "child-nested",
+      "grandchild",
+      "g1.jsonl",
+    );
+    fs.mkdirSync(path.dirname(childFile), { recursive: true });
+    fs.writeFileSync(
+      childFile,
+      [
+        header("grandchild-1", parentPath()),
+        assistant(
+          "e5",
+          "deskwand:deepseek",
+          "deepseek-flash",
+          1_760_000_000_000,
+          {
+            input: 3,
+            output: 2,
+            cacheRead: 0,
+            cacheWrite: 0,
+          },
+        ),
+      ].join("\n"),
+    );
+
+    const result = await backfillSubagentUsageFromSessions(
+      db,
+      root,
+      deskwandRoot,
+    );
+    expect(result.inserted).toBe(1);
+    const row = db
+      .prepare("SELECT * FROM usage_records WHERE source = 'subagent'")
+      .get() as unknown as Record<string, unknown>;
+    expect(row).toMatchObject({
+      session_id: PARENT_ID,
+      dedup_key: "submsg:grandchild-1:e5",
+    });
+  });
+
+  it("imports a per-parent nested child under the pi sessions root", async () => {
+    const childFile = path.join(
+      root,
+      "--tmp-project--",
+      PARENT_ID,
+      "child-pi-nested.jsonl",
+    );
+    fs.mkdirSync(path.dirname(childFile), { recursive: true });
+    fs.writeFileSync(
+      childFile,
+      [
+        header("child-pi-nested-1", parentPath()),
+        assistant(
+          "e9",
+          "deskwand:deepseek",
+          "deepseek-flash",
+          1_760_000_000_000,
+          {
+            input: 7,
+            output: 3,
+            cacheRead: 0,
+            cacheWrite: 0,
+          },
+        ),
+      ].join("\n"),
+    );
+
+    const result = await backfillSubagentUsageFromSessions(
+      db,
+      root,
+      deskwandRoot,
+    );
+    expect(result.inserted).toBe(1);
+    const row = db
+      .prepare("SELECT * FROM usage_records WHERE source = 'subagent'")
+      .get() as unknown as Record<string, unknown>;
+    expect(row).toMatchObject({
+      session_id: PARENT_ID,
+      dedup_key: "submsg:child-pi-nested-1:e9",
+    });
+  });
+
+  it("never fingerprints chat session files under the deskwand root", async () => {
+    // pi-sessions/<sessionId>/<chat>.jsonl 是聊天语料（数百 MB），子代理回填不得读它
+    fs.writeFileSync(
+      path.join(
+        deskwandRoot,
+        PARENT_ID,
+        "2026-09-06T14-13-51-088Z_01a07711.jsonl",
+      ),
+      header("chat-session", undefined),
+    );
+
+    await backfillSubagentUsageFromSessions(db, root, deskwandRoot);
+    const scanned = db
+      .prepare("SELECT path FROM usage_scan_subagent_files")
+      .all() as unknown as Array<{ path: string }>;
+    expect(
+      scanned.map((r) => r.path).some((p) => p.includes("chat-session")),
+    ).toBe(false);
+    expect(scanned.length).toBe(0);
+  });
+
+  it("skips a nested child whose parent is not a deskwand session", async () => {
+    // 嵌套里仍需过 parentSession 判定：CLI 父会话派生的子代理只记指纹不导入
+    const childFile = path.join(
+      root,
+      "--tmp-project--",
+      "cli-parent",
+      "c2.jsonl",
+    );
+    fs.mkdirSync(path.dirname(childFile), { recursive: true });
+    fs.writeFileSync(
+      childFile,
+      [
+        header(
+          "cli-child-1",
+          "/Users/someone/.pi/agent/sessions/--other--/x.jsonl",
+        ),
+        assistant("e2", "anthropic", "claude", 1_760_000_000_000, {
+          input: 5,
+          output: 1,
+          cacheRead: 0,
+          cacheWrite: 0,
+        }),
+      ].join("\n"),
+    );
+
+    const result = await backfillSubagentUsageFromSessions(
+      db,
+      root,
+      deskwandRoot,
+    );
+    expect(result.inserted).toBe(0);
+    const rows = db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM usage_records WHERE source = 'subagent'",
+      )
+      .get() as unknown as { n: number };
+    expect(rows.n).toBe(0);
+    const fp = db
+      .prepare("SELECT path FROM usage_scan_subagent_files")
+      .all() as unknown as Array<{ path: string }>;
+    expect(fp.map((r) => r.path)).toContain(
+      "pi:--tmp-project--/cli-parent/c2.jsonl",
+    );
+  });
 });
 
 describe("parentSessionIdOf", () => {

@@ -3,9 +3,10 @@
  * 订阅子会话事件并节流成 subagent.activity 快照。
  *
  * 绑定的两个条件必须分开等：
- *   - record.toolCallId 在 spawn 后立刻就有（后台由插件写、前台由补丁写）；
+ *   - record.toolCallId 在 spawn 后立刻就有（后台与前台都由插件自己写）；
  *   - record.session 要等子会话创建完成（插件里 onStart 早于会话创建：
- *     node_modules/@tintinweb/pi-subagents/dist/agent-manager.js:506 vs :568-608）。
+ *     node_modules/@tintinweb/pi-subagents/dist/agent-manager.js 里的
+ *     `onStart?.(record)` 早于 `record.session = session`）。
  * 只等 toolCallId 就 subscribe 会拿到 undefined。
  */
 import { logWarn } from "../../utils/logger";

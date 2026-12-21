@@ -3556,6 +3556,8 @@ Tool routing:\n
                 this.subagentRegistryEntries.set(sessionId, registryEntry);
               }
               pi.events?.on?.("subagents:created", (data: any) => {
+                // 0.26.2 起嵌套与 workflow 子代理也会发这些事件，桌面只展示顶层
+                if (data.parentAgentId || data.workflowId) return;
                 if (data.isBackground) {
                   this._backgroundAgentIds.add(data.id);
                   // Send lifecycle event immediately on creation so the renderer
@@ -3574,6 +3576,7 @@ Tool routing:\n
                 }
               });
               pi.events?.on?.("subagents:completed", (data: any) => {
+                if (data.parentAgentId || data.workflowId) return;
                 const isBackground = this._backgroundAgentIds.delete(data.id);
                 this.subagentTaps
                   .get(sessionId)
@@ -3597,6 +3600,7 @@ Tool routing:\n
                 }
               });
               pi.events?.on?.("subagents:failed", (data: any) => {
+                if (data.parentAgentId || data.workflowId) return;
                 this._backgroundAgentIds.delete(data.id);
                 this.subagentTaps.get(sessionId)?.finishAgent(data.id, "error");
                 this.sendToRenderer({
